@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>Registro de Entreno</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0d0d0d; }
+  body { font-family: 'Inter', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
+  input[type=date]::-webkit-calendar-picker-indicator { filter: invert(0.5); }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+const SESSIONS = {
+  "💪 Lunes — Empuje": [
+    "Press banca mancuernas",
+    "Aperturas polea baja",
+    "Press militar mancuernas",
+    "Elevaciones laterales polea",
+    "Fondos en paralelas",
+    "Extensión tríceps polea",
+    "Dead bug",
+  ],
+  "🏋️ Miércoles — Tracción": [
+    "Dominadas",
+    "Remo polea baja",
+    "Pullover mancuerna",
+    "Remo mancuerna un brazo",
+    "Curl polea baja",
+    "Curl martillo",
+    "Pallof press",
+  ],
+  "🦵 Jueves — Tren Inferior": [
+    "Leg press",
+    "Sentadilla goblet",
+    "Hip thrust barra",
+    "Curl femoral máquina",
+    "Extensión cuádriceps",
+    "Elevación gemelo",
+    "Ab wheel",
+  ],
+  "🏠 Viernes — Kettlebell": [
+    "Turkish Get-Up",
+    "Windmill",
+    "Halo",
+    "Press KB un brazo",
+    "Renegade row",
+    "Dead bug",
+    "Suitcase carry",
+  ],
+};
+
+const COLORS = {
+  "💪 Lunes — Empuje":        { bg: "#0e1829", accent: "#4f8ef7", tag: "#1e3a6e" },
+  "🏋️ Miércoles — Tracción":  { bg: "#0e1f0e", accent: "#4caf72", tag: "#1e4d1e" },
+  "🦵 Jueves — Tren Inferior": { bg: "#1e1305", accent: "#e8962a", tag: "#4d3010" },
+  "🏠 Viernes — Kettlebell":   { bg: "#160b1e", accent: "#b06be0", tag: "#3d1a52" },
+};
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const sKey = (session, date) => `reg__${session.replace(/\s+/g,"_").replace(/[^\w]/g,"")}__${date}`;
+const histKey = "registro_history_index";
+
+const emptyRows = (exercises) =>
+  Object.fromEntries(exercises.map(e => [e, { kg: "", reps: "" }]));
+
+// ─── EXERCISE ROW ────────────────────────────────────────────────────────────
+function ExRow({ name, data, onChange, accent }) {
+  return (
+    <div style={{
+      display: "grid",
+      gridTemplateColumns: "1fr 72px 72px",
+      gap: "8px",
+      alignItems: "center",
+      padding: "11px 0",
+      borderBottom: "1px solid rgba(255,255,255,0.06)",
+    }}>
+      <span style={{ fontSize: "13px", color: "#ddd", fontWeight: 500, lineHeight: 1.35 }}>
+        {name}
+      </span>
+      <input
+        type="number" inputMode="decimal" placeholder="—"
+        value={data.kg}
+        onChange={e => onChange("kg", e.target.value)}
+        style={{
+          background: "rgba(255,255,255,0.07)",
+          border: "1px solid rgba(255,255,255,0.1)",
+          borderRadius: "9px", color: "#fff",
+          fontSize: "15px", fontWeight: 600,
+          padding: "9px 4px", textAlign: "center", width: "100%", outline: "none",
+        }}
+      />
+      <input
+        type="number" inputMode="numeric" placeholder="—"
+        value={data.reps}
+        onChange={e => onChange("reps", e.target.value)}
+        style={{
+          background: "rgba(255,255,255,0.07)",
+          border: `1px solid ${accent}55`,
+          borderRadius: "9px", color: accent,
+          fontSize: "15px", fontWeight: 700,
+          padding: "9px 4px", textAlign: "center", width: "100%", outline: "none",
+        }}
+      />
+    </div>
+  );
+}
+
+// ─── SESSION VIEW ─────────────────────────────────────────────────────────────
+function SessionView({ session, onBack }) {
+  const c = COLORS[session];
+  const exercises = SESSIONS[session];
+  const [date, setDate] = useState(todayStr());
+  const [rows, setRows] = useState(() => emptyRows(exercises));
+  const [notes, setNotes] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [toast, setToast] = useState("");
+
+  const loadDate = (d) => {
+    try {
+      const raw = localStorage.getItem(sKey(session, d));
+      if (raw) {
+        const p = JSON.parse(raw);
+        setRows(p.rows || emptyRows(exercises));
+        setNotes(p.notes || "");
+      } else {
+        setRows(emptyRows(exercises));
+        setNotes("");
+      }
+      setSaved(false);
+    } catch { setRows(emptyRows(exercises)); setNotes(""); }
+  };
+
+  useEffect(() => { loadDate(date); }, [date, session]);
+
+  const handleChange = (ex, field, val) => {
+    setRows(prev => ({ ...prev, [ex]: { ...prev[ex], [field]: val } }));
+    setSaved(false);
+  };
+
+  const handleSave = () => {
+    const entry = { session, date, rows, notes };
+    localStorage.setItem(sKey(session, date), JSON.stringify(entry));
+    // update history index
+    try {
+      const idx = JSON.parse(localStorage.getItem(histKey) || "[]");
+      const key = sKey(session, date);
+      if (!idx.includes(key)) { idx.push(key); localStorage.setItem(histKey, JSON.stringify(idx)); }
+    } catch {}
+    setSaved(true);
+    setToast("Sesión guardada ✓");
+    setTimeout(() => setToast(""), 2000);
+  };
+
+  const label = session.split("—")[1]?.trim() || session;
+
+  return (
+    <div style={{ minHeight: "100vh", background: `linear-gradient(160deg, ${c.bg} 0%, #0d0d0d 80%)`, paddingBottom: 48 }}>
+      {/* Sticky header */}
+      <div style={{
+        padding: "14px 16px 12px", borderBottom: "1px solid rgba(255,255,255,0.07)",
+        position: "sticky", top: 0, zIndex: 20,
+        background: `${c.bg}ee`, backdropFilter: "blur(14px)",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+          <button onClick={onBack} style={{
+            background: "rgba(255,255,255,0.09)", border: "none", borderRadius: 8,
+            color: "#fff", fontSize: 20, padding: "3px 11px", cursor: "pointer", lineHeight: 1.4,
+          }}>‹</button>
+          <span style={{ color: "#fff", fontWeight: 700, fontSize: 15 }}>{session}</span>
+        </div>
+        <input type="date" value={date}
+          onChange={e => setDate(e.target.value)}
+          style={{
+            width: "100%", background: "rgba(255,255,255,0.07)",
+            border: `1px solid ${c.accent}44`, borderRadius: 9,
+            color: c.accent, fontSize: 13, fontWeight: 600, padding: "7px 11px", outline: "none",
+          }}
+        />
+      </div>
+
+      {/* Column labels */}
+      <div style={{
+        display: "grid", gridTemplateColumns: "1fr 72px 72px", gap: 8,
+        padding: "10px 16px 2px",
+      }}>
+        <span style={{ fontSize: 11, color: "#555", textTransform: "uppercase", letterSpacing: "0.09em" }}>Ejercicio</span>
+        <span style={{ fontSize: 11, color: "#555", textTransform: "uppercase", letterSpacing: "0.09em", textAlign: "center" }}>Kg</span>
+        <span style={{ fontSize: 11, color: c.accent, textTransform: "uppercase", letterSpacing: "0.09em", textAlign: "center" }}>Reps</span>
+      </div>
+
+      {/* Rows */}
+      <div style={{ padding: "0 16px" }}>
+        {exercises.map(ex => (
+          <ExRow key={ex} name={ex}
+            data={rows[ex] || { kg: "", reps: "" }}
+            onChange={(f, v) => handleChange(ex, f, v)}
+            accent={c.accent}
+          />
+        ))}
+      </div>
+
+      {/* Notes */}
+      <div style={{ padding: "14px 16px 0" }}>
+        <textarea placeholder="Notas de la sesión..." value={notes}
+          onChange={e => { setNotes(e.target.value); setSaved(false); }}
+          rows={3}
+          style={{
+            width: "100%", background: "rgba(255,255,255,0.05)",
+            border: "1px solid rgba(255,255,255,0.09)", borderRadius: 10,
+            color: "#bbb", fontSize: 13, padding: "10px 12px",
+            resize: "none", outline: "none", fontFamily: "inherit",
+          }}
+        />
+      </div>
+
+      {/* Save */}
+      <div style={{ padding: "12px 16px 0" }}>
+        <button onClick={handleSave} style={{
+          width: "100%",
+          background: saved ? "#1e4d1e" : c.accent,
+          border: "none", borderRadius: 13, color: "#fff",
+          fontSize: 15, fontWeight: 700, padding: 15, cursor: "pointer",
+          transition: "background 0.25s",
+        }}>
+          {saved ? "✓  Guardado" : "Guardar sesión"}
+        </button>
+      </div>
+
+      {/* Toast */}
+      {toast && (
+        <div style={{
+          position: "fixed", bottom: 24, left: "50%", transform: "translateX(-50%)",
+          background: "#1e4d1e", color: "#4caf72", fontWeight: 700,
+          fontSize: 13, padding: "10px 22px", borderRadius: 30,
+          boxShadow: "0 4px 20px rgba(0,0,0,0.5)", zIndex: 99,
+        }}>{toast}</div>
+      )}
+    </div>
+  );
+}
+
+// ─── HISTORY VIEW ─────────────────────────────────────────────────────────────
+function HistoryView({ onBack }) {
+  const [entries, setEntries] = useState([]);
+
+  useEffect(() => {
+    try {
+      const idx = JSON.parse(localStorage.getItem(histKey) || "[]");
+      const all = idx.map(k => {
+        try { return JSON.parse(localStorage.getItem(k)); } catch { return null; }
+      }).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));
+      setEntries(all);
+    } catch {}
+  }, []);
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#0d0d0d", paddingBottom: 40 }}>
+      <div style={{
+        padding: "14px 16px", borderBottom: "1px solid rgba(255,255,255,0.07)",
+        display: "flex", alignItems: "center", gap: 10,
+        position: "sticky", top: 0, background: "#0d0d0df0", backdropFilter: "blur(14px)", zIndex: 20,
+      }}>
+        <button onClick={onBack} style={{
+          background: "rgba(255,255,255,0.09)", border: "none", borderRadius: 8,
+          color: "#fff", fontSize: 20, padding: "3px 11px", cursor: "pointer", lineHeight: 1.4,
+        }}>‹</button>
+        <span style={{ color: "#fff", fontWeight: 700, fontSize: 15 }}>Historial</span>
+      </div>
+
+      <div style={{ padding: "14px 16px" }}>
+        {entries.length === 0 && (
+          <p style={{ color: "#444", textAlign: "center", marginTop: 60, fontSize: 14 }}>
+            Aún no hay sesiones guardadas.
+          </p>
+        )}
+        {entries.map((e, i) => {
+          const c = COLORS[e.session] || { accent: "#888", tag: "#222" };
+          const filled = Object.values(e.rows || {}).filter(r => r.kg || r.reps);
+          return (
+            <div key={i} style={{
+              background: "rgba(255,255,255,0.04)",
+              border: "1px solid rgba(255,255,255,0.07)",
+              borderRadius: 13, padding: "13px 14px", marginBottom: 10,
+            }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <span style={{ color: "#fff", fontWeight: 700, fontSize: 14 }}>{e.date}</span>
+                <span style={{
+                  background: c.tag, color: c.accent,
+                  fontSize: 11, fontWeight: 600, padding: "3px 9px", borderRadius: 6,
+                }}>{e.session?.split("—")[1]?.trim()}</span>
+              </div>
+              <div style={{ color: "#555", fontSize: 12, marginBottom: filled.length ? 8 : 0 }}>
+                {filled.length} ejercicio{filled.length !== 1 ? "s" : ""} registrado{filled.length !== 1 ? "s" : ""}
+                {e.notes ? "  ·  Con notas" : ""}
+              </div>
+              {filled.map(([name, val]) => (
+                <div key={name} style={{
+                  display: "flex", justifyContent: "space-between",
+                  fontSize: 12, color: "#888", marginTop: 4,
+                }}>
+                  <span>{name}</span>
+                  <span style={{ color: c.accent, fontWeight: 600 }}>
+                    {val.kg ? `${val.kg} kg` : "—"}  ·  {val.reps ? `${val.reps} reps` : "—"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── HOME ────────────────────────────────────────────────────────────────────
+function Home({ onSelect, onHistory }) {
+  return (
+    <div style={{ minHeight: "100vh", background: "#0d0d0d", paddingBottom: 40 }}>
+      <div style={{ padding: "28px 20px 18px", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+        <div style={{ fontSize: 11, color: "#444", textTransform: "uppercase", letterSpacing: "0.12em", marginBottom: 5 }}>
+          Fase 1 · Blindaje y Base
+        </div>
+        <h1 style={{ color: "#fff", fontSize: 23, fontWeight: 800, letterSpacing: "-0.02em" }}>
+          Registro de Entreno
+        </h1>
+      </div>
+
+      <div style={{ padding: "20px 16px 8px" }}>
+        <div style={{ fontSize: 11, color: "#444", textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 14 }}>
+          Selecciona el día
+        </div>
+        {Object.entries(SESSIONS).map(([session, exs]) => {
+          const c = COLORS[session];
+          const parts = session.split(" ");
+          const emoji = parts[0];
+          const label = parts.slice(1).join(" ");
+          return (
+            <button key={session} onClick={() => onSelect(session)} style={{
+              width: "100%",
+              background: `linear-gradient(130deg, ${c.bg} 0%, #111 100%)`,
+              border: `1px solid ${c.accent}2a`,
+              borderRadius: 14, padding: "16px 18px", marginBottom: 10,
+              cursor: "pointer", display: "flex", alignItems: "center", gap: 14, textAlign: "left",
+            }}>
+              <span style={{ fontSize: 26 }}>{emoji}</span>
+              <div>
+                <div style={{ color: "#fff", fontWeight: 700, fontSize: 14 }}>{label}</div>
+                <div style={{ color: "#444", fontSize: 12, marginTop: 2 }}>{exs.length} ejercicios</div>
+              </div>
+              <span style={{ marginLeft: "auto", color: c.accent, fontSize: 20 }}>›</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ padding: "4px 16px 0" }}>
+        <button onClick={onHistory} style={{
+          width: "100%", background: "rgba(255,255,255,0.03)",
+          border: "1px solid rgba(255,255,255,0.07)",
+          borderRadius: 14, padding: "14px 18px", cursor: "pointer",
+          display: "flex", alignItems: "center", gap: 12, color: "#777", fontSize: 14, fontWeight: 600,
+        }}>
+          <span style={{ fontSize: 20 }}>📋</span>
+          Ver historial de sesiones
+          <span style={{ marginLeft: "auto", fontSize: 20 }}>›</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── ROOT ─────────────────────────────────────────────────────────────────────
+function App() {
+  const [screen, setScreen] = useState("home");
+  const [activeSession, setActiveSession] = useState(null);
+
+  if (screen === "session" && activeSession)
+    return <SessionView session={activeSession} onBack={() => setScreen("home")} />;
+  if (screen === "history")
+    return <HistoryView onBack={() => setScreen("home")} />;
+  return (
+    <Home
+      onSelect={s => { setActiveSession(s); setScreen("session"); }}
+      onHistory={() => setScreen("history")}
+    />
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
