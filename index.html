@@ -23,39 +23,48 @@
 <script type="text/babel">
 const { useState, useEffect } = React;
 
-// ─── BACKEND CONFIG (jsonblob.com — free, no auth, works inside iframes) ──────
+// ─── BACKEND CONFIG (jsonbin.io — supports CORS from any origin) ──────────────
 // IMPORTANT: This BIN_ID is fixed and shared by everyone who uses this exact
 // deployed file, so the same data shows up on phone, laptop, and inside the
 // Notion embed. It was created once below — do not regenerate per visitor.
-const API_BASE = "https://jsonblob.com/api/jsonBlob";
-const FIXED_BLOB_ID = "__BLOB_ID_PLACEHOLDER__";
-const NEEDS_SETUP = FIXED_BLOB_ID === "__BLOB_ID_PLACEHOLDER__";
+const MASTER_KEY = "$2a$10$xQ2WfXSDmco4GVTRUoIxouuGbY3bsADe860gbuT9bbGQZhGC6eYUW";
+const API_BASE = "https://api.jsonbin.io/v3/b";
+const FIXED_BIN_ID = "__BIN_ID_PLACEHOLDER__";
+const NEEDS_SETUP = FIXED_BIN_ID === "__BIN_ID_PLACEHOLDER__";
 
-async function createBlob() {
+async function createBin() {
   const res = await fetch(API_BASE, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Master-Key": MASTER_KEY,
+      "X-Bin-Name": "Entreno Raul",
+    },
     body: JSON.stringify({ entries: [] }),
   });
-  const location = res.headers.get("Location") || res.headers.get("location");
-  const id = location ? location.split("/").pop() : null;
-  if (!id) throw new Error("No se pudo crear el almacenamiento");
+  if (!res.ok) throw new Error("No se pudo crear el almacenamiento");
+  const data = await res.json();
+  const id = data?.metadata?.id;
+  if (!id) throw new Error("Respuesta inesperada al crear el almacenamiento");
   return id;
 }
 
 async function fetchEntries() {
-  const res = await fetch(`${API_BASE}/${FIXED_BLOB_ID}`, {
-    headers: { "Accept": "application/json" },
+  const res = await fetch(`${API_BASE}/${FIXED_BIN_ID}/latest`, {
+    headers: { "X-Master-Key": MASTER_KEY },
   });
   if (!res.ok) throw new Error("No se pudo leer el almacenamiento remoto");
   const data = await res.json();
-  return data.entries || [];
+  return (data?.record && data.record.entries) || [];
 }
 
 async function saveEntries(entries) {
-  const res = await fetch(`${API_BASE}/${FIXED_BLOB_ID}`, {
+  const res = await fetch(`${API_BASE}/${FIXED_BIN_ID}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Master-Key": MASTER_KEY,
+    },
     body: JSON.stringify({ entries }),
   });
   if (!res.ok) throw new Error("No se pudo guardar en el almacenamiento remoto");
@@ -71,7 +80,7 @@ function SetupScreen() {
     setStatus("loading");
     setErr("");
     try {
-      const newId = await createBlob();
+      const newId = await createBin();
       setId(newId);
       setStatus("done");
     } catch (e) {
